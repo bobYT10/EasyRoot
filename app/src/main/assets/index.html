@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RootTerm JS</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --text:#c9d1d9; --dim:#6e7681; --blue:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: system-ui, sans-serif; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  main { flex:1; min-height:0; position:relative; }
+  .tab { position:absolute; inset:0; display:none; overflow:auto; padding:20px; }
+  .tab.active { display:flex; flex-direction:column; }
+  #banner { background:var(--panel); border-radius:12px; padding:28px; text-align:center;
+    font-size:28px; font-weight:700; }
+  h2 { color:var(--blue); font-size:18px; margin:24px 0 8px; }
+  #info { background:var(--panel); border-radius:12px; padding:14px; font:14px monospace;
+    word-break:break-all; user-select:text; }
+  #info div { padding:3px 0; } #info b { color:var(--dim); font-weight:normal; display:inline-block; min-width:120px; }
+  button { background:#21262d; color:var(--text); border:1px solid #30363d; border-radius:8px;
+    padding:10px 14px; font-size:14px; margin:3px; }
+  button:active { background:#30363d; }
+  #bar { display:flex; overflow-x:auto; padding-bottom:4px; flex:none; }
+  #bar button { white-space:nowrap; }
+  #term { flex:1; min-height:0; overflow:auto; background:var(--bg); font:14px monospace;
+    white-space:pre-wrap; word-break:break-all; padding:8px 4px; user-select:text; }
+  #row { display:flex; flex:none; background:var(--panel); border-radius:8px; }
+  #cmd { flex:1; background:transparent; border:0; color:var(--text); font:15px monospace;
+    padding:12px; outline:none; }
+  nav { display:flex; background:var(--panel); border-top:1px solid #30363d; flex:none;
+    padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; background:none; border:0; border-radius:0; margin:0; padding:10px 0 8px;
+    color:var(--dim); display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; }
+  nav button.active { color:var(--blue); }
+  nav svg { width:24px; height:24px; fill:currentColor; }
+</style>
+</head>
+<body>
+<div id="app">
+  <main>
+    <!-- HOME TAB -->
+    <section id="tab-home" class="tab active">
+      <div id="banner">Checking root…</div>
+      <h2>Device info</h2>
+      <div id="info"></div>
+      <div><button id="recheck">Re-check root</button></div>
+    </section>
+
+    <!-- TERMINAL TAB -->
+    <section id="tab-terminal" class="tab">
+      <div id="bar">
+        <button id="b-clear">Clear</button>
+        <button id="b-restart">Restart shell</button>
+        <button id="b-fstart">Start frida-server</button>
+        <button id="b-fstop">Stop frida-server</button>
+      </div>
+      <div id="term"></div>
+      <div id="row">
+        <input id="cmd" placeholder="# command" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="send">Send</button>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button id="nav-home" class="active">
+      <svg viewBox="0 0 24 24"><path d="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z"/></svg>Home
+    </button>
+    <button id="nav-terminal">
+      <svg viewBox="0 0 24 24"><path d="M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM6.5,15.5l-1.4,-1.4 2.1,-2.1 -2.1,-2.1 1.4,-1.4 3.5,3.5 -3.5,3.5zM18,16h-6v-2h6v2z"/></svg>Terminal
+    </button>
+  </nav>
+</div>
+
+<script>
+// ---- edit this to match where you put frida-server ----
+const FRIDA_SERVER = "/data/local/tmp/frida-server";
+// -------------------------------------------------------
+
+const $ = id => document.getElementById(id);
+const hasNative = typeof Native !== "undefined";   // lets you preview in a desktop browser too
+
+// ---------- tabs ----------
+function showTab(name) {
+  for (const t of ["home", "terminal"]) {
+    $("tab-" + t).classList.toggle("active", t === name);
+    $("nav-" + t).classList.toggle("active", t === name);
+  }
+  if (name === "terminal") { startShell(); $("cmd").focus(); }
+}
+$("nav-home").onclick = () => showTab("home");
+$("nav-terminal").onclick = () => showTab("terminal");
+
+// ---------- home ----------
+function refreshHome() {
+  const banner = $("banner");
+  banner.textContent = "Checking root…";
+  banner.style.color = "";
+  const info = hasNative ? JSON.parse(Native.deviceInfo()) : { Preview: "not running on device" };
+  $("info").innerHTML = Object.entries(info)
+    .map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join("") + `<div><b>SELinux</b><span id="se">…</span></div>`;
+  if (hasNative) Native.checkRoot();
+}
+window.onRootResult = (rooted, selinux) => {
+  const banner = $("banner");
+  banner.textContent = rooted ? "✔ ROOTED" : "✘ NOT ROOTED\n(or root access denied)";
+  banner.style.color = rooted ? "var(--green)" : "var(--red)";
+  banner.style.whiteSpace = "pre-line";
+  const se = $("se"); if (se) se.textContent = selinux;
+};
+$("recheck").onclick = refreshHome;
+
+// ---------- terminal ----------
+let shellStarted = false;
+function startShell() {
+  if (shellStarted || !hasNative) return;
+  shellStarted = true;
+  Native.shellStart();
+}
+window.onShellOutput = text => {
+  const t = $("term");
+  t.textContent += text;
+  if (t.textContent.length > 100000) t.textContent = t.textContent.slice(-60000);
+  t.scrollTop = t.scrollHeight;
+};
+function run(cmd) {
+  startShell();
+  window.onShellOutput("# " + cmd + "\n");
+  if (hasNative) Native.shellWrite(cmd);
+}
+function sendInput() {
+  const v = $("cmd").value;
+  $("cmd").value = "";
+  if (v) run(v);
+}
+$("send").onclick = sendInput;
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") sendInput(); });
+$("b-clear").onclick = () => { $("term").textContent = ""; };
+$("b-restart").onclick = () => {
+  if (hasNative) Native.shellStop();
+  shellStarted = false; startShell();
+};
+$("b-fstart").onclick = () => run(`chmod 755 ${FRIDA_SERVER}; ${FRIDA_SERVER} -D &`);
+$("b-fstop").onclick = () => run("pkill frida-server");
+
+refreshHome();
+</script>
+</body>
+</html>
