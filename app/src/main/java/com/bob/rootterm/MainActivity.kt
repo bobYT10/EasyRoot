@@ -125,9 +125,12 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openWirelessDebuggingSettings() {
             runOnUiThread {
-                val direct = Intent(Settings.ACTION_WIRELESS_DEBUGGING_SETTINGS)
+                // There is no public Settings.ACTION_WIRELESS_DEBUGGING_SETTINGS
+                // constant in the SDK (hence the earlier build failure); this is
+                // the raw action string some OEM Settings apps respond to. We
+                // still guard it with a try/fallback since it isn't guaranteed.
                 try {
-                    startActivity(direct)
+                    startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))
                     return@runOnUiThread
                 } catch (_: ActivityNotFoundException) {
                     // fall through to the general developer-options screen
