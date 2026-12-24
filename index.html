@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EasyRoot</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --text:#c9d1d9; --dim:#6e7681; --blue:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: system-ui, sans-serif; }
+  #app { display:flex; flex-direction:column; height:100%; }
+  main { flex:1; min-height:0; position:relative; }
+  .tab { position:absolute; inset:0; display:none; overflow:auto; padding:20px; }
+  .tab.active { display:flex; flex-direction:column; }
+  #banner { background:var(--panel); border-radius:12px; padding:28px; text-align:center;
+    font-size:28px; font-weight:700; }
+  h2 { color:var(--blue); font-size:18px; margin:24px 0 8px; }
+  #info { background:var(--panel); border-radius:12px; padding:14px; font:14px monospace;
+    word-break:break-all; user-select:text; }
+  #info div { padding:3px 0; } #info b { color:var(--dim); font-weight:normal; display:inline-block; min-width:120px; }
+  button { background:#21262d; color:var(--text); border:1px solid #30363d; border-radius:8px;
+    padding:10px 14px; font-size:14px; margin:3px; }
+  button:active { background:#30363d; }
+  #bar { display:flex; overflow-x:auto; padding-bottom:4px; flex:none; }
+  #bar button { white-space:nowrap; }
+  #term { flex:1; min-height:0; overflow:auto; background:var(--bg); font:14px monospace;
+    white-space:pre-wrap; word-break:break-all; padding:8px 4px; user-select:text; }
+  #row { display:flex; flex:none; background:var(--panel); border-radius:8px; }
+  #cmd { flex:1; background:transparent; border:0; color:var(--text); font:15px monospace;
+    padding:12px; outline:none; }
+  nav { display:flex; background:var(--panel); border-top:1px solid #30363d; flex:none;
+    padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; background:none; border:0; border-radius:0; margin:0; padding:10px 0 8px;
+    color:var(--dim); display:flex; flex-direction:column; align-items:center; gap:2px; font-size:12px; }
+  nav button.active { color:var(--blue); }
+  nav svg { width:24px; height:24px; fill:currentColor; }
+
+  /* ---- overlays (gate + tutorial) ---- */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none;
+    align-items:center; justify-content:center; padding:20px; }
+  .overlay.show { display:flex; }
+  #gate { z-index:70; background:rgba(13,17,23,.96); }
+  #tutorial { z-index:50; }
+  .dlg { background:var(--panel); border:1px solid #30363d; border-radius:14px;
+    max-width:420px; width:100%; padding:22px; }
+  .dlg h3 { margin:0 0 10px; color:var(--blue); font-size:19px; }
+  .dlg p { font-size:14px; line-height:1.5; margin:0 0 10px; }
+  .dlg .step { display:flex; gap:10px; align-items:flex-start; margin:10px 0; font-size:14px; line-height:1.5; }
+  .dlg .step b { color:var(--blue); flex:none; }
+  .dlg .foot { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
+  #gateMsg { color:var(--red); font-size:13px; min-height:18px; }
+
+  /* ---- mod tab ---- */
+  #tab-mod.active { padding:0; }
+  .view { display:none; flex:1; min-height:0; flex-direction:column; padding:20px; overflow:auto; }
+  .view.active { display:flex; }
+  .view h1 { margin:0 0 4px; font-size:24px; }
+  .sub { color:var(--dim); font-size:13px; }
+  .card { display:block; width:100%; text-align:left; margin:8px 0; padding:16px; border-radius:12px;
+    background:var(--panel); border:1px solid #30363d; font-size:16px; color:var(--text); }
+  .card small { display:block; color:var(--dim); font-size:12px; margin-top:4px; }
+  .back { align-self:flex-start; background:none; border:0; color:var(--blue); padding:6px 0; margin:0 0 8px; }
+  #status { font-size:14px; line-height:1.5; margin:10px 0; }
+  #status.err { color:var(--red); }
+  #progressWrap { height:8px; background:#21262d; border-radius:4px; overflow:hidden; margin:6px 0 10px; display:none; }
+  #progressBar { height:100%; width:0; background:var(--blue); }
+  #progressWrap.indet #progressBar { width:40%; animation:slide 1.1s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left:-40%; } 100% { margin-left:100%; } }
+  #runBtn { background:var(--blue); color:#0d1117; border:0; font-weight:700; font-size:16px; padding:14px; }
+  #runBtn:disabled { opacity:.5; }
+  #modLog { flex:1; min-height:80px; margin:10px 0; background:var(--bg); border:1px solid #30363d; border-radius:8px;
+    font:13px monospace; white-space:pre-wrap; word-break:break-all; padding:8px; overflow:auto; user-select:text; }
+  .warn { flex:none; margin-top:8px; padding:10px 12px; font-size:12px; line-height:1.5; color:var(--dim);
+    border-left:3px solid var(--red); background:var(--panel); border-radius:6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <main>
+    <!-- HOME TAB -->
+    <section id="tab-home" class="tab active">
+      <div id="banner">Checking root…</div>
+      <h2>Device info</h2>
+      <div id="info"></div>
+      <div><button id="recheck">Re-check root</button></div>
+    </section>
+
+    <!-- TERMINAL TAB -->
+    <section id="tab-terminal" class="tab">
+      <div id="bar">
+        <button id="b-clear">Clear</button>
+        <button id="b-restart">Restart shell</button>
+        <button id="b-fstart">Start frida-server</button>
+        <button id="b-fstop">Stop frida-server</button>
+      </div>
+      <div id="term"></div>
+      <div id="row">
+        <input id="cmd" placeholder="# command" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="send">Send</button>
+      </div>
+    </section>
+
+    <!-- MOD TAB -->
+    <section id="tab-mod" class="tab">
+      <div id="view-home" class="view active">
+        <h1>VR Mods</h1>
+        <div class="sub">Pick a game</div>
+        <button class="card" id="openGame">Gorilla Tag<small>2 mods</small></button>
+      </div>
+
+      <div id="view-game" class="view">
+        <button class="back" id="backHome">‹ VR Mods</button>
+        <h1>Gorilla Tag</h1>
+        <div class="sub">Pick a mod</div>
+        <div id="modList"></div>
+      </div>
+
+      <div id="view-detail" class="view">
+        <button class="back" id="backGame">‹ Gorilla Tag</button>
+        <h1 id="modTitle"></h1>
+        <div class="sub" id="modPath"></div>
+        <div id="status"></div>
+        <div id="progressWrap"><div id="progressBar"></div></div>
+        <div><button id="modRetry" style="display:none">Retry</button></div>
+        <div class="sub" id="runHint" style="display:none">Start Gorilla Tag and wait until it finishes loading, then press Run mod.</div>
+        <button id="runBtn" style="display:none">Run mod</button>
+        <div id="modLog"></div>
+        <div class="warn">I am not held accountable for using mods in public lobbies. Use it at your own risk, or use it in dedicated modding lobbies.</div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button id="nav-home" class="active">
+      <svg viewBox="0 0 24 24"><path d="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z"/></svg>Home
+    </button>
+    <button id="nav-terminal">
+      <svg viewBox="0 0 24 24"><path d="M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM6.5,15.5l-1.4,-1.4 2.1,-2.1 -2.1,-2.1 1.4,-1.4 3.5,3.5 -3.5,3.5zM18,16h-6v-2h6v2z"/></svg>Terminal
+    </button>
+    <button id="nav-mod">
+      <svg viewBox="0 0 24 24"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5L12,1z"/></svg>Mod
+    </button>
+  </nav>
+</div>
+
+<!-- SukiSU Nova gate: blocks the app until SukiSU Nova is installed -->
+<div id="gate" class="overlay">
+  <div class="dlg">
+    <h3>SukiSU Nova required</h3>
+    <p>Download SukiSu from Tiramisu.</p>
+    <div id="gateMsg"></div>
+    <div class="foot">
+      <button id="gateRecheck">Re-check</button>
+      <button id="gateOpen">Open Tiramisu</button>
+    </div>
+  </div>
+</div>
+
+<!-- First-run tutorial (shown once SukiSU Nova is installed) -->
+<div id="tutorial" class="overlay">
+  <div class="dlg">
+    <h3>Allow root access</h3>
+    <div class="step"><b>1.</b><span>Open SukiSU Nova and go to the shield icon.</span></div>
+    <div class="step"><b>2.</b><span>Look for <b>EasyRoot</b> and click it.</span></div>
+    <div class="step"><b>3.</b><span>Allow Superuser access.</span></div>
+    <div class="step"><b>4.</b><span>Close SukiSU Nova.</span></div>
+    <div class="foot">
+      <button id="tutOpenSuki">Open SukiSU Nova</button>
+      <button id="tutDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- edit this to match where you put frida-server ----
+const FRIDA_SERVER = "/data/local/tmp/frida-server";
+// -------------------------------------------------------
+
+const $ = id => document.getElementById(id);
+const hasNative = typeof Native !== "undefined";   // lets you preview in a desktop browser too
+
+// ---------- tabs ----------
+function showTab(name) {
+  for (const t of ["home", "terminal", "mod"]) {
+    $("tab-" + t).classList.toggle("active", t === name);
+    $("nav-" + t).classList.toggle("active", t === name);
+  }
+  if (name === "terminal") { startShell(); $("cmd").focus(); }
+}
+$("nav-home").onclick = () => showTab("home");
+$("nav-terminal").onclick = () => showTab("terminal");
+$("nav-mod").onclick = () => showTab("mod");
+
+// ---------- home ----------
+function refreshHome() {
+  const banner = $("banner");
+  banner.textContent = "Checking root…";
+  banner.style.color = "";
+  const info = hasNative ? JSON.parse(Native.deviceInfo()) : { Preview: "not running on device" };
+  $("info").innerHTML = Object.entries(info)
+    .map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join("") + `<div><b>SELinux</b><span id="se">…</span></div>`;
+  // Looks for an su binary on disk without ever calling su itself, so this
+  // never triggers a SukiSU Nova / Magisk permission prompt on Home.
+  if (hasNative) Native.checkRoot();
+  else window.onRootResult(false, "n/a"); // preview-in-browser fallback
+}
+window.onRootResult = (rooted, selinux) => {
+  const banner = $("banner");
+  banner.textContent = rooted ? "✔ ROOTED\n(su binary found)" : "✘ NOT ROOTED\n(no su binary found)";
+  banner.style.color = rooted ? "var(--green)" : "var(--red)";
+  banner.style.whiteSpace = "pre-line";
+  const se = $("se"); if (se) se.textContent = selinux;
+};
+$("recheck").onclick = refreshHome;
+
+// ---------- terminal ----------
+let shellStarted = false;
+function startShell() {
+  if (shellStarted || !hasNative) return;
+  shellStarted = true;
+  Native.shellStart();
+}
+window.onShellOutput = text => {
+  const t = $("term");
+  t.textContent += text;
+  if (t.textContent.length > 100000) t.textContent = t.textContent.slice(-60000);
+  t.scrollTop = t.scrollHeight;
+};
+function run(cmd) {
+  startShell();
+  window.onShellOutput("# " + cmd + "\n");
+  if (hasNative) Native.shellWrite(cmd);
+}
+function sendInput() {
+  const v = $("cmd").value;
+  $("cmd").value = "";
+  if (v) run(v);
+}
+$("send").onclick = sendInput;
+$("cmd").addEventListener("keydown", e => { if (e.key === "Enter") sendInput(); });
+$("b-clear").onclick = () => { $("term").textContent = ""; };
+$("b-restart").onclick = () => {
+  if (hasNative) Native.shellStop();
+  shellStarted = false; startShell();
+};
+$("b-fstart").onclick = () => run(`chmod 755 ${FRIDA_SERVER}; ${FRIDA_SERVER} -D &`);
+$("b-fstop").onclick = () => run("pkill frida-server");
+
+refreshHome();
+
+// ---------- SukiSU Nova gate + tutorial ----------
+const TUT_KEY = "easyroot_suki_tutorial_seen";
+
+function checkSuki() {
+  if (!hasNative) { $("gate").classList.remove("show"); return true; }   // desktop preview
+  let installed = false;
+  try { installed = JSON.parse(Native.sukiStatus()).installed === true; } catch (e) {}
+  $("gate").classList.toggle("show", !installed);
+  return installed;
+}
+function maybeTutorial() {
+  let seen = false;
+  try { seen = localStorage.getItem(TUT_KEY) === "1"; } catch (e) {}
+  if (!seen) $("tutorial").classList.add("show");
+}
+$("gateOpen").onclick = () => {
+  const ok = hasNative && Native.openStore();
+  $("gateMsg").textContent = ok ? "" : "Tiramisu (or Uncapped / tir.am.isu) is not installed on this device.";
+};
+$("gateRecheck").onclick = () => {
+  if (checkSuki()) { $("gateMsg").textContent = ""; maybeTutorial(); }
+  else $("gateMsg").textContent = "SukiSU Nova was not found yet.";
+};
+$("tutOpenSuki").onclick = () => { if (hasNative) Native.openSuki(); };
+$("tutDone").onclick = () => {
+  $("tutorial").classList.remove("show");
+  try { localStorage.setItem(TUT_KEY, "1"); } catch (e) {}
+};
+// Called by the native side every time the app returns to the foreground.
+window.onResumeApp = () => { if (checkSuki()) maybeTutorial(); };
+
+// ---------- mods ----------
+const MODS = hasNative ? JSON.parse(Native.mods()) : [];
+let curMod = null;
+let busy = false;
+
+function showView(name) {
+  for (const v of ["home", "game", "detail"]) $("view-" + v).classList.toggle("active", v === name);
+}
+$("openGame").onclick = () => {
+  const list = $("modList");
+  list.textContent = "";
+  for (const m of MODS.filter(m => m.game === "Gorilla Tag")) {
+    const b = document.createElement("button");
+    b.className = "card";
+    b.textContent = m.name;
+    b.onclick = () => openMod(m.id);
+    list.appendChild(b);
+  }
+  showView("game");
+};
+$("backHome").onclick = () => showView("home");
+$("backGame").onclick = () => { if (!busy) showView("game"); };
+
+function setStatus(text, isErr) {
+  $("status").textContent = text;
+  $("status").classList.toggle("err", !!isErr);
+}
+function setProgress(pct) {          // pct < 0 = indeterminate, null = hidden
+  const w = $("progressWrap");
+  if (pct === null) { w.style.display = "none"; return; }
+  w.style.display = "block";
+  w.classList.toggle("indet", pct < 0);
+  $("progressBar").style.width = pct < 0 ? "" : pct + "%";
+}
+function setRunVisible(on) {
+  $("runBtn").style.display = on ? "block" : "none";
+  $("runHint").style.display = on ? "block" : "none";
+}
+function setRetry(on) { $("modRetry").style.display = on ? "inline-block" : "none"; }
+
+function openMod(id) {
+  curMod = MODS.find(m => m.id === id);
+  if (!curMod) return;
+  $("modTitle").textContent = curMod.name;
+  $("modPath").textContent = "Download/" + curMod.dirName;
+  $("modLog").textContent = "";
+  setRunVisible(false); setRetry(false); setProgress(null);
+  setStatus("Checking the Download folder…");
+  showView("detail");
+  Native.checkMod(id);
+}
+$("modRetry").onclick = () => { if (curMod && !busy) openMod(curMod.id); };
+
+window.onModStatus = (id, state, detail) => {
+  if (!curMod || id !== curMod.id) return;
+  if (state === "present") {
+    setStatus("Found in Download/" + (detail || curMod.dirName) + ".");
+    setRunVisible(true);
+  } else if (state === "missing") {
+    busy = true;
+    setStatus("Not found in Download/" + curMod.dirName + ". Looking for a zip, then downloading if needed…");
+    setProgress(-1);
+    Native.installMod(id);
+  } else {
+    setStatus("Could not check the folder: " + detail, true);
+    setRetry(true);
+  }
+};
+window.onModProgress = (id, phase, pct, msg) => {
+  if (!curMod || id !== curMod.id) return;
+  setStatus(msg);
+  setProgress(pct);
+};
+window.onModInstallDone = (id, ok, msg) => {
+  busy = false;
+  if (!curMod || id !== curMod.id) return;
+  setProgress(null);
+  if (ok) { setStatus(msg); setRunVisible(true); }
+  else { setStatus("Install failed: " + msg, true); setRetry(true); }
+};
+
+$("runBtn").onclick = () => {
+  if (!curMod || busy) return;
+  busy = true;
+  $("runBtn").disabled = true;
+  $("modLog").textContent = "";
+  setStatus("Running…");
+  Native.runMod(curMod.id);
+};
+window.onModOutput = (id, text) => {
+  if (!curMod || id !== curMod.id) return;
+  const l = $("modLog");
+  l.textContent += text;
+  l.scrollTop = l.scrollHeight;
+};
+window.onModRunDone = (id, code) => {
+  busy = false;
+  $("runBtn").disabled = false;
+  if (!curMod || id !== curMod.id) return;
+  setStatus(code === 0 ? "Finished (exit code 0)." : "Finished with exit code " + code + ". See the log below.", code !== 0);
+};
+
+// ---------- startup ----------
+if (checkSuki()) maybeTutorial();
+</script>
+</body>
+</html>
